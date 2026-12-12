@@ -35,11 +35,38 @@ function firstCheckInOn(day, checkIns) {
     .sort((a, b) => a - b)[0] || null;
 }
 
+function lastCheckInOn(day, checkIns) {
+  const from = startOfDay(day);
+  const to = addDays(from, 1);
+  return checkIns
+    .map((c) => new Date(c.createdAt))
+    .filter((t) => t >= from && t < to)
+    .sort((a, b) => b - a)[0] || null;
+}
+
+function allCheckInsOn(day, checkIns) {
+  const from = startOfDay(day);
+  const to = addDays(from, 1);
+  return checkIns
+    .map((c) => new Date(c.createdAt))
+    .filter((t) => t >= from && t < to)
+    .sort((a, b) => a - b);
+}
+
 // ok = има check-in днес; waiting = няма, но крайният час не е минал; missed = крайният час мина
+// export function todayStatus({ checkIns, deadline, now = new Date() }) {
+//   const at = firstCheckInOn(now, checkIns);
+//   if (at) return { status: 'ok', at: at.toISOString(), deadline };
+//   return { status: now > deadlineOn(now, deadline) ? 'missed' : 'waiting', at: null, deadline };
+// }
+
 export function todayStatus({ checkIns, deadline, now = new Date() }) {
-  const at = firstCheckInOn(now, checkIns);
-  if (at) return { status: 'ok', at: at.toISOString(), deadline };
-  return { status: now > deadlineOn(now, deadline) ? 'missed' : 'waiting', at: null, deadline };
+  const first = firstCheckInOn(now, checkIns);
+  if (first) {
+    const last = lastCheckInOn(now, checkIns);
+    return { status: 'ok', at: first.toISOString(), lastAt: last.toISOString(), deadline };
+  }
+  return { status: now > deadlineOn(now, deadline) ? 'missed' : 'waiting', at: null, lastAt: null, deadline };
 }
 
 // Последните `days` дни, най-новият първи
@@ -52,7 +79,8 @@ export function historyDays({ checkIns, deadline, days = 7, now = new Date() }) 
     if (at) status = 'ok';
     else if (i === 0 && now <= deadlineOn(day, deadline)) status = 'waiting';
     else status = 'missed';
-    result.push({ date: dateKey(day), status, at: at ? at.toISOString() : null });
+    const times = allCheckInsOn(day, checkIns).map((t) => t.toISOString());
+    result.push({ date: dateKey(day), status, at: at ? at.toISOString() : null, times });
   }
   return result;
 }

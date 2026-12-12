@@ -1,0 +1,33 @@
+# Стартира се през ./start.sh или ./start.ps1 (може и директно: docker compose up --build)
+services:
+  server:
+    build: ./server
+    environment:
+      NODE_ENV: development
+      PORT: "3001"
+      # SQLite файлът живее в named volume (/data), не в bind mount - така няма проблеми с файлови заключвания на Windows/macOS
+      DATABASE_URL: file:/data/app.db
+      JWT_SECRET: ${JWT_SECRET:?Липсва JWT_SECRET - стартирай проекта през ./start.sh или ./start.ps1}
+      JWT_ALG: ${JWT_ALG:-HS256}
+    volumes:
+      - ./server:/app          # source код -> live reload (node --watch)
+      - /app/node_modules      # node_modules остават тези от образа (Linux build)
+      - db_data:/data          # постоянна база
+    ports:
+      - "3001:3001"
+
+  client:
+    build: ./client
+    environment:
+      API_PROXY_TARGET: http://server:3001   # вътре в Docker мрежата, не localhost
+      CHOKIDAR_USEPOLLING: "true"            # HMR работи и на Windows/macOS bind mounts
+    volumes:
+      - ./client:/app
+      - /app/node_modules
+    ports:
+      - "5173:5173"
+    depends_on:
+      - server
+
+volumes:
+  db_data:

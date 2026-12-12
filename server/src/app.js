@@ -57,8 +57,8 @@ app.post('/api/checkins', requireAuth, requireRole('elder'), async (req, res) =>
 
 app.get('/api/elder/today', requireAuth, requireRole('elder'), async (req, res) => {
   const checkIns = await recentCheckIns(req.user.id, 1);
-  const { status, at } = todayStatus({ checkIns, deadline: '23:59' });
-  res.json({ checkedIn: status === 'ok', at });
+  const { status, at, lastAt } = todayStatus({ checkIns, deadline: '23:59' });
+  res.json({ checkedIn: status === 'ok', at, lastAt });
 });
 
 // --- Близък ---

@@ -13,7 +13,7 @@ export default function ElderHome() {
 
   useEffect(() => {
     api('/elder/today')
-      .then((d) => d.checkedIn && setDoneAt(d.at))
+      .then((d) => d.checkedIn && setDoneAt(d.lastAt || d.at))
       .catch(() => {});
   }, []);
 

@@ -46,7 +46,7 @@ export default function History() {
               <Table.Td>
                 <Badge color={labels[d.status].color}>{labels[d.status].text}</Badge>
               </Table.Td>
-              <Table.Td>{d.at ? time(d.at) : '–'}</Table.Td>
+              <Table.Td>{d.times?.length ? d.times.map((t) => time(t)).join(' · ') : '–'}</Table.Td>
             </Table.Tr>
           ))}
         </Table.Tbody>
