@@ -1,0 +1,42 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// role: "elder" (възрастен човек) или "relative" (близък)
+model User {
+  id            Int       @id @default(autoincrement())
+  name          String
+  role          String
+  code          String    @unique
+  createdAt     DateTime  @default(now())
+  checkIns      CheckIn[]
+  elderLinks    Link[]    @relation("ElderLinks")
+  relativeLinks Link[]    @relation("RelativeLinks")
+}
+
+// Връзка "кой близък следи кой възрастен" + краен час за check-in (ЧЧ:ММ)
+model Link {
+  id         Int    @id @default(autoincrement())
+  elderId    Int
+  relativeId Int
+  deadline   String @default("11:00")
+  elder      User   @relation("ElderLinks", fields: [elderId], references: [id])
+  relative   User   @relation("RelativeLinks", fields: [relativeId], references: [id])
+
+  @@unique([elderId, relativeId])
+}
+
+// id се генерира на телефона (UUID), за да не се дублира запис при повторно изпращане
+model CheckIn {
+  id        String   @id
+  elderId   Int
+  createdAt DateTime @default(now())
+  elder     User     @relation(fields: [elderId], references: [id])
+
+  @@index([elderId, createdAt])
+}
