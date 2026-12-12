@@ -1,6 +1,6 @@
 import { NavLink, Outlet, useLocation } from 'react-router';
-import { AppShell, Button, Group, Text, UnstyledButton, Stack } from '@mantine/core';
-import { IconHome, IconHistory, IconSettings } from '@tabler/icons-react';
+import { AppShell, Button, Group, Menu, Text, UnstyledButton, Stack } from '@mantine/core';
+import { IconChevronDown, IconHome, IconHistory, IconLogout, IconSettings } from '@tabler/icons-react';
 import { useAuth } from '../auth.jsx';
 
 const items = [
@@ -20,14 +20,19 @@ export default function RelativeLayout() {
           <Text fw={700} size="lg">
             Добре съм
           </Text>
-          <Group gap="xs">
-            <Text size="sm" c="dimmed">
-              {user.name}
-            </Text>
-            <Button variant="subtle" size="xs" onClick={logout}>
-              Изход
-            </Button>
-          </Group>
+          {/* click-hover: отваря се при посочване с мишката, а на телефон и с клавиатура — при натискане */}
+          <Menu trigger="click-hover" openDelay={100} closeDelay={300} position="bottom-end">
+            <Menu.Target>
+              <Button variant="subtle" color="gray" size="sm" rightSection={<IconChevronDown size={16} aria-hidden />}>
+                {user.name}
+              </Button>
+            </Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Item leftSection={<IconLogout size={18} aria-hidden />} onClick={logout}>
+                Изход
+              </Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
         </Group>
       </AppShell.Header>
 

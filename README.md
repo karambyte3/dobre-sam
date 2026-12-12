@@ -9,7 +9,7 @@
 Нужен е **Node.js 22.22 или по-нов** (най-добре 24 LTS).
 
 ```bash
-git clone <адрес-на-репото> dobre-sam
+git clone https://github.com/karambyte3/dobre-sam.git dobre-sam
 cd dobre-sam
 npm install
 npm start
