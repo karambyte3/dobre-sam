@@ -12,9 +12,25 @@ function Test-Admin {
     return ([Security.Principal.WindowsPrincipal]$id).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
+# Docker Desktop installs either for all users (Program Files) or per user (AppData)
+$DockerDesktopDirs = @(
+    (Join-Path $env:ProgramFiles 'Docker\Docker'),
+    (Join-Path $env:LOCALAPPDATA 'Programs\DockerDesktop')
+)
+
 function Add-DockerToPath {
-    $bin = Join-Path $env:ProgramFiles 'Docker\Docker\resources\bin'
-    if ((Test-Path $bin) -and ($env:Path -notlike "*$bin*")) { $env:Path = "$env:Path;$bin" }
+    foreach ($dir in $DockerDesktopDirs) {
+        $bin = Join-Path $dir 'resources\bin'
+        if ((Test-Path $bin) -and ($env:Path -notlike "*$bin*")) { $env:Path = "$env:Path;$bin" }
+    }
+}
+
+function Find-DockerDesktopExe {
+    foreach ($dir in $DockerDesktopDirs) {
+        $exe = Join-Path $dir 'Docker Desktop.exe'
+        if (Test-Path $exe) { return $exe }
+    }
+    return $null
 }
 
 function Install-Docker {
@@ -46,10 +62,12 @@ if (Get-Command docker -ErrorAction SilentlyContinue) {
 
 # --- 2. Is the Docker daemon running? ---
 if (-not (Test-DockerReady)) {
-    $exe = Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'
-    if (Test-Path $exe) {
+    $exe = Find-DockerDesktopExe
+    if ($exe) {
         Log "Starting Docker Desktop..."
         Start-Process $exe
+    } else {
+        Log "Docker Desktop.exe not found - start Docker Desktop by hand."
     }
     Log "Waiting for Docker to start (up to 3 minutes)..."
     $ready = $false
