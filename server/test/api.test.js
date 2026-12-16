@@ -83,6 +83,60 @@ describe('check-in', () => {
   });
 });
 
+describe('първо и последно отбелязване (lastAt, times)', () => {
+  // Дотук възрастният вече има няколко check-in днес от тестовете по-горе
+  const todaysCheckIns = async () => {
+    const from = new Date();
+    from.setHours(0, 0, 0, 0);
+    const rows = await prisma.checkIn.findMany({
+      where: { elderId: elder.id, createdAt: { gte: from } },
+      orderBy: { createdAt: 'asc' },
+    });
+    return rows.map((r) => r.createdAt.toISOString());
+  };
+
+  it('/api/elder/today връща първото и последното отбелязване за днес', async () => {
+    const times = await todaysCheckIns();
+    expect(times.length).toBeGreaterThan(1);
+
+    const res = await request(app).get('/api/elder/today').set('Authorization', `Bearer ${elderToken}`);
+    expect(res.status).toBe(200);
+    expect(res.body.checkedIn).toBe(true);
+    expect(res.body.at).toBe(times[0]);
+    expect(res.body.lastAt).toBe(times[times.length - 1]);
+  });
+
+  it('lastAt се обновява след ново отбелязване', async () => {
+    const before = await request(app).get('/api/elder/today').set('Authorization', `Bearer ${elderToken}`);
+    await new Promise((r) => setTimeout(r, 5));
+    await request(app).post('/api/checkins').set('Authorization', `Bearer ${elderToken}`).send({ id: randomUUID() });
+
+    const after = await request(app).get('/api/elder/today').set('Authorization', `Bearer ${elderToken}`);
+    expect(after.body.at).toBe(before.body.at);
+    expect(new Date(after.body.lastAt) > new Date(before.body.lastAt)).toBe(true);
+  });
+
+  it('таблото на близкия показва lastAt', async () => {
+    const times = await todaysCheckIns();
+    const dash = await request(app).get('/api/dashboard').set('Authorization', `Bearer ${relativeToken}`);
+    expect(dash.body.elders[0].lastAt).toBe(times[times.length - 1]);
+  });
+
+  it('историята показва всички отбелязвания за днес в times', async () => {
+    const times = await todaysCheckIns();
+    const res = await request(app).get(`/api/history/${elder.id}`).set('Authorization', `Bearer ${relativeToken}`);
+    expect(res.body.days[0].times).toEqual(times);
+    expect(res.body.days.slice(1).every((d) => Array.isArray(d.times) && d.times.length === 0)).toBe(true);
+  });
+
+  it('/api/elder/today връща lastAt: null за възрастен без отбелязване', async () => {
+    const token = await login('900002');
+    const res = await request(app).get('/api/elder/today').set('Authorization', `Bearer ${token}`);
+    expect(res.body.checkedIn).toBe(false);
+    expect(res.body.lastAt).toBeNull();
+  });
+});
+
 describe('история и настройки', () => {
   it('връща 7 дни история за свързания възрастен', async () => {
     const res = await request(app).get(`/api/history/${elder.id}`).set('Authorization', `Bearer ${relativeToken}`);
