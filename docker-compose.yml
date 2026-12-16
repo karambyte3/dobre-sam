@@ -9,6 +9,10 @@ services:
       DATABASE_URL: file:/data/app.db
       JWT_SECRET: ${JWT_SECRET:?Липсва JWT_SECRET - стартирай проекта през ./start.sh или ./start.ps1}
       JWT_ALG: ${JWT_ALG:-HS256}
+      # Статусите и крайните часове се смятат по българско време (иначе контейнерът е на UTC)
+      TZ: Europe/Sofia
+      # Демо режим: панел в таблото на близкия за превъртане на часовника. За реална употреба: DEMO_MODE=false
+      DEMO_MODE: ${DEMO_MODE:-true}
     volumes:
       - ./server:/app          # source код -> live reload (node --watch)
       - /app/node_modules      # node_modules остават тези от образа (Linux build)

@@ -36,6 +36,8 @@ model CheckIn {
   id        String   @id
   elderId   Int
   createdAt DateTime @default(now())
+  // Настроение по желание след check-in: good | ok | bad
+  mood      String?
   elder     User     @relation(fields: [elderId], references: [id])
 
   @@index([elderId, createdAt])

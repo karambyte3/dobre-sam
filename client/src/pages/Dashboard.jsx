@@ -3,12 +3,17 @@ import { Link } from 'react-router';
 import { Alert, Badge, Button, Card, Group, Loader, Stack, Text, Title } from '@mantine/core';
 import { IconRefresh } from '@tabler/icons-react';
 import { api, time } from '../api.js';
+import { moodOf, streakText } from '../mood.js';
+import DemoPanel from './DemoPanel.jsx';
 
 const REFRESH_MS = 30_000;
 
 // Статусът се казва с думи, не само с цвят (достъпност)
 function statusView(e) {
-  if (e.status === 'ok') return { color: 'green', label: 'Добре е' };
+  if (e.status === 'ok') {
+    const mood = moodOf(e.mood);
+    return { color: 'green', label: mood ? `Добре е · ${mood.emoji} ${mood.label}` : 'Добре е' };
+  }
   if (e.status === 'waiting') return { color: 'yellow', label: `Чака се · до ${e.deadline}` };
   return { color: 'red', label: `Няма отговор до ${e.deadline}` };
 }
@@ -91,6 +96,7 @@ export default function Dashboard() {
                     : `Първо: ${time(e.at)} · Последно: ${time(e.lastAt)}`}
                 </Text>
               )}
+              {e.streak > 0 && <Text fw={600}>{streakText(e.streak)}</Text>}
               <Group>
                 <Button component={Link} to={`/history?elder=${e.id}`} variant="light">
                   История
@@ -103,6 +109,8 @@ export default function Dashboard() {
           </Card>
         );
       })}
+
+      <DemoPanel onChange={() => load()} />
     </Stack>
   );
 }

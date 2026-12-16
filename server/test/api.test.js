@@ -3,6 +3,7 @@ import request from 'supertest';
 import { randomUUID } from 'node:crypto';
 import { app } from '../src/app.js';
 import { prisma } from '../src/db.js';
+import { resetClock } from '../src/clock.js';
 
 let elder, otherElder, relative, elderToken, relativeToken;
 
@@ -20,7 +21,10 @@ beforeAll(async () => {
   relativeToken = await login('900003');
 });
 
-afterAll(() => prisma.$disconnect());
+afterAll(() => {
+  resetClock();
+  return prisma.$disconnect();
+});
 
 describe('вход', () => {
   it('отказва грешен код', async () => {
@@ -125,8 +129,8 @@ describe('първо и последно отбелязване (lastAt, times)'
   it('историята показва всички отбелязвания за днес в times', async () => {
     const times = await todaysCheckIns();
     const res = await request(app).get(`/api/history/${elder.id}`).set('Authorization', `Bearer ${relativeToken}`);
-    expect(res.body.days[0].times).toEqual(times);
-    expect(res.body.days.slice(1).every((d) => Array.isArray(d.times) && d.times.length === 0)).toBe(true);
+    expect(res.body.days.at(-1).times).toEqual(times);
+    expect(res.body.days.slice(0, -1).every((d) => Array.isArray(d.times) && d.times.length === 0)).toBe(true);
   });
 
   it('/api/elder/today връща lastAt: null за възрастен без отбелязване', async () => {
@@ -138,10 +142,33 @@ describe('първо и последно отбелязване (lastAt, times)'
 });
 
 describe('история и настройки', () => {
-  it('връща 7 дни история за свързания възрастен', async () => {
+  it('връща текущия месец до днес за свързания възрастен', async () => {
     const res = await request(app).get(`/api/history/${elder.id}`).set('Authorization', `Bearer ${relativeToken}`);
+    const today = new Date();
     expect(res.status).toBe(200);
-    expect(res.body.days).toHaveLength(7);
+    expect(res.body.days).toHaveLength(today.getDate());
+    expect(res.body.month).toBe(res.body.days.at(-1).date.slice(0, 7));
+    expect(res.body.streak).toBe(1);
+  });
+
+  it('връща всички дни на минал месец', async () => {
+    const res = await request(app)
+      .get(`/api/history/${elder.id}?month=2026-02`)
+      .set('Authorization', `Bearer ${relativeToken}`);
+    expect(res.body.days).toHaveLength(28);
+    expect(res.body.days[0].date).toBe('2026-02-01');
+  });
+
+  it('отказва месец в грешен формат', async () => {
+    const res = await request(app)
+      .get(`/api/history/${elder.id}?month=2026-13`)
+      .set('Authorization', `Bearer ${relativeToken}`);
+    expect(res.status).toBe(400);
+  });
+
+  it('таблото показва серията от поредни дни', async () => {
+    const dash = await request(app).get('/api/dashboard').set('Authorization', `Bearer ${relativeToken}`);
+    expect(dash.body.elders[0].streak).toBe(1);
   });
 
   it('не дава история за човек, който не е свързан с близкия', async () => {
@@ -163,5 +190,99 @@ describe('история и настройки', () => {
       .set('Authorization', `Bearer ${relativeToken}`)
       .send({ deadline: '25:00' });
     expect(bad.status).toBe(400);
+  });
+});
+
+describe('настроение', () => {
+  const checkIn = async (token = elderToken) => {
+    const id = randomUUID();
+    await request(app).post('/api/checkins').set('Authorization', `Bearer ${token}`).send({ id });
+    return id;
+  };
+  const setMood = (id, mood, token = elderToken) =>
+    request(app).put(`/api/checkins/${id}/mood`).set('Authorization', `Bearer ${token}`).send({ mood });
+
+  it('записва настроение към собствения check-in и го показва в таблото', async () => {
+    const id = await checkIn();
+    const res = await setMood(id, 'ok');
+    expect(res.status).toBe(200);
+    expect((await prisma.checkIn.findUnique({ where: { id } })).mood).toBe('ok');
+
+    const dash = await request(app).get('/api/dashboard').set('Authorization', `Bearer ${relativeToken}`);
+    expect(dash.body.elders[0].mood).toBe('ok');
+    const today = await request(app).get('/api/elder/today').set('Authorization', `Bearer ${elderToken}`);
+    expect(today.body.mood).toBe('ok');
+  });
+
+  it('не позволява настроение към чужд check-in', async () => {
+    const id = await checkIn(await login('900002'));
+    const res = await setMood(id, 'bad');
+    expect(res.status).toBe(404);
+    expect((await prisma.checkIn.findUnique({ where: { id } })).mood).toBeNull();
+  });
+
+  it('отказва непознато настроение', async () => {
+    const id = await checkIn();
+    expect((await setMood(id, 'great')).status).toBe(400);
+  });
+
+  it('не позволява на близък да задава настроение', async () => {
+    const id = await checkIn();
+    expect((await setMood(id, 'good', relativeToken)).status).toBe(403);
+  });
+});
+
+// Последни: изтриват днешните check-in-и и местят часовника
+describe('демо режим', () => {
+  const demo = (action, token = relativeToken) =>
+    request(app).post(`/api/demo/${action}`).set('Authorization', `Bearer ${token}`);
+  const dashStatus = async () =>
+    (await request(app).get('/api/dashboard').set('Authorization', `Bearer ${relativeToken}`)).body.elders[0];
+
+  it('„Нов ден“ изтрива днешните check-in-и и статусът става „Чака се“', async () => {
+    await prisma.link.update({ where: { elderId_relativeId: { elderId: elder.id, relativeId: relative.id } }, data: { deadline: '11:00' } });
+    const res = await demo('new-day');
+    expect(res.status).toBe(200);
+    expect(res.body.simulated).toBe(true);
+    expect(new Date(res.body.now).getHours()).toBe(10);
+    expect((await dashStatus()).status).toBe('waiting');
+  });
+
+  it('check-in след „Нов ден“ се записва в симулирания час', async () => {
+    const res = await request(app).post('/api/checkins').set('Authorization', `Bearer ${elderToken}`).send({ id: randomUUID() });
+    expect(new Date(res.body.createdAt).getHours()).toBe(10);
+    expect((await dashStatus()).status).toBe('ok');
+  });
+
+  it('„Мини крайния час“ без check-in показва „Няма отговор“', async () => {
+    await demo('new-day');
+    const res = await demo('pass-deadline');
+    const t = new Date(res.body.now);
+    expect([t.getHours(), t.getMinutes()]).toEqual([11, 1]);
+    expect((await dashStatus()).status).toBe('missed');
+  });
+
+  it('„Истински час“ връща реалния часовник', async () => {
+    const res = await demo('reset-clock');
+    expect(res.body.simulated).toBe(false);
+    expect(Math.abs(new Date(res.body.now) - Date.now())).toBeLessThan(1000);
+  });
+
+  it('GET /api/demo казва дали режимът е включен', async () => {
+    const res = await request(app).get('/api/demo').set('Authorization', `Bearer ${elderToken}`);
+    expect(res.body).toMatchObject({ enabled: true, simulated: false });
+  });
+
+  it('възрастен не може да управлява демо режима', async () => {
+    expect((await demo('new-day', elderToken)).status).toBe(403);
+  });
+
+  it('при изключен демо режим маршрутите връщат 404', async () => {
+    process.env.DEMO_MODE = 'false';
+    try {
+      expect((await demo('pass-deadline')).status).toBe(404);
+    } finally {
+      process.env.DEMO_MODE = 'true';
+    }
   });
 });
